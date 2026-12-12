@@ -3,18 +3,16 @@
 mod hardware;
 
 use eframe::egui;
-use egui::{Color32, FontId, RichText, Stroke, Vec2};
+use egui::{Color32, Pos2, RichText, Sense, Stroke, Vec2};
 use hardware::{Hardware, LedEffect, PowerMode, Rgb};
 
-const BG: Color32 = Color32::from_rgb(11, 13, 17);
-const PANEL: Color32 = Color32::from_rgb(19, 22, 28);
-const PANEL_RAISED: Color32 = Color32::from_rgb(25, 29, 36);
-const ORANGE: Color32 = Color32::from_rgb(255, 121, 44);
-const ORANGE_DARK: Color32 = Color32::from_rgb(120, 51, 26);
-const TEXT: Color32 = Color32::from_rgb(235, 237, 241);
-const MUTED: Color32 = Color32::from_rgb(142, 149, 160);
-const BORDER: Color32 = Color32::from_rgb(47, 52, 61);
-const GREEN: Color32 = Color32::from_rgb(76, 205, 142);
+const BLACK: Color32 = Color32::from_rgb(8, 9, 11);
+const PANEL: Color32 = Color32::from_rgb(17, 18, 21);
+const PANEL_2: Color32 = Color32::from_rgb(27, 28, 32);
+const ORANGE: Color32 = Color32::from_rgb(255, 111, 35);
+const TEXT: Color32 = Color32::from_rgb(235, 235, 237);
+const MUTED: Color32 = Color32::from_rgb(151, 153, 159);
+const BORDER: Color32 = Color32::from_rgb(55, 56, 61);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -25,11 +23,13 @@ enum Page {
 struct ControlCenter {
     hardware: Hardware,
     status: String,
+    page: Page,
     selected_zone: usize,
     colors: [Rgb; 3],
     brightness: u8,
     effect: LedEffect,
-    page: Page,
+    led_enabled: bool,
+    all_zones: bool,
 }
 
 impl Default for ControlCenter {
@@ -39,11 +39,13 @@ impl Default for ControlCenter {
         Self {
             hardware,
             status,
+            page: Page::Lighting,
             selected_zone: 0,
             colors: [Rgb::new(40, 180, 255); 3],
             brightness: 2,
             effect: LedEffect::Static,
-            page: Page::System,
+            led_enabled: true,
+            all_zones: false,
         }
     }
 }
@@ -53,490 +55,766 @@ impl ControlCenter {
         self.status = result.map(|()| success.to_owned()).unwrap_or_else(|e| e);
     }
 
-    fn apply_theme(ctx: &egui::Context) {
+    fn apply_lighting(&mut self) {
+        let color = self.colors[self.selected_zone];
+        let effect = if self.led_enabled && self.brightness > 0 {
+            self.effect
+        } else {
+            LedEffect::Off
+        };
+        let brightness = if effect == LedEffect::Off {
+            0
+        } else {
+            self.brightness
+        };
+        let result = if self.all_zones {
+            self.hardware.set_all(effect, brightness, color)
+        } else {
+            self.hardware
+                .set_zone(self.selected_zone, effect, brightness, color)
+        };
+        let message = if self.all_zones {
+            "Aydınlatma tüm klavyeye uygulandı."
+        } else {
+            "Klavye bölgesi güncellendi."
+        };
+        self.action(result, message);
+    }
+
+    fn theme(ctx: &egui::Context) {
         let mut visuals = egui::Visuals::dark();
-        visuals.window_fill = BG;
-        visuals.panel_fill = BG;
-        visuals.extreme_bg_color = Color32::from_rgb(9, 11, 14);
-        visuals.faint_bg_color = PANEL_RAISED;
+        visuals.window_fill = BLACK;
+        visuals.panel_fill = BLACK;
+        visuals.extreme_bg_color = Color32::from_rgb(10, 10, 12);
+        visuals.faint_bg_color = PANEL_2;
         visuals.override_text_color = Some(TEXT);
-        visuals.selection.bg_fill = ORANGE_DARK;
+        visuals.selection.bg_fill = Color32::from_rgb(84, 39, 21);
         visuals.selection.stroke = Stroke::new(1.0_f32, ORANGE);
         visuals.widgets.noninteractive.bg_fill = PANEL;
-        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-        visuals.widgets.inactive.bg_fill = PANEL_RAISED;
-        visuals.widgets.inactive.weak_bg_fill = PANEL_RAISED;
+        visuals.widgets.inactive.bg_fill = PANEL_2;
+        visuals.widgets.inactive.weak_bg_fill = PANEL_2;
         visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
-        visuals.widgets.inactive.rounding = egui::Rounding::same(8.0);
         visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-        visuals.widgets.hovered.bg_fill = Color32::from_rgb(55, 38, 31);
+        visuals.widgets.inactive.rounding = egui::Rounding::same(6.0);
+        visuals.widgets.hovered.bg_fill = Color32::from_rgb(60, 36, 25);
         visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ORANGE);
-        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, TEXT);
-        visuals.widgets.active.bg_fill = ORANGE_DARK;
+        visuals.widgets.active.bg_fill = Color32::from_rgb(91, 42, 22);
         visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, ORANGE);
-        visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, TEXT);
         ctx.set_visuals(visuals);
 
         let mut style = (*ctx.style()).clone();
-        style.spacing.item_spacing = Vec2::new(12.0, 10.0);
-        style.spacing.button_padding = Vec2::new(12.0, 9.0);
-        style
-            .text_styles
-            .insert(egui::TextStyle::Heading, FontId::proportional(25.0));
+        style.spacing.item_spacing = Vec2::new(8.0, 8.0);
+        style.spacing.button_padding = Vec2::new(9.0, 7.0);
         ctx.set_style(style);
     }
 
-    fn section_title(ui: &mut egui::Ui, kicker: &str, title: &str, subtitle: &str) {
-        ui.label(RichText::new(kicker).size(10.0).strong().color(ORANGE));
-        ui.add_space(2.0);
-        ui.label(RichText::new(title).size(19.0).strong().color(TEXT));
-        ui.label(RichText::new(subtitle).size(12.0).color(MUTED));
-    }
-
-    fn card<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
-        egui::Frame::group(ui.style())
-            .fill(PANEL)
-            .stroke(Stroke::new(1.0_f32, BORDER))
-            .rounding(egui::Rounding::same(12.0))
-            .inner_margin(egui::Margin::same(16.0))
-            .show(ui, add_contents)
-            .inner
-    }
-
-    fn top_bar(&self, ctx: &egui::Context) {
+    fn header(&self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("topbar")
-            .exact_height(64.0)
+            .exact_height(58.0)
             .frame(
                 egui::Frame::none()
-                    .fill(Color32::from_rgb(17, 19, 24))
-                    .stroke(Stroke::new(1.0_f32, BORDER)),
+                    .fill(Color32::from_rgb(48, 28, 25))
+                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(87, 53, 42))),
             )
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
                 let painter = ui.painter();
-                for i in 0..8 {
-                    let x = rect.right() - 195.0 + i as f32 * 27.0;
+                for i in 0..14 {
+                    let x = rect.right() - 280.0 + i as f32 * 20.0;
+                    let color = Color32::from_rgba_unmultiplied(255, 105, 39, 65);
                     painter.line_segment(
-                        [
-                            egui::pos2(x, rect.top()),
-                            egui::pos2(x - 34.0, rect.bottom()),
-                        ],
-                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 121, 44, 40)),
+                        [Pos2::new(x, rect.top()), Pos2::new(x - 34.0, rect.bottom())],
+                        Stroke::new(1.0_f32, color),
                     );
+                    painter.circle_filled(Pos2::new(x, rect.top() + 8.0), 2.0, ORANGE);
                 }
                 ui.horizontal(|ui| {
-                    ui.add_space(12.0);
-                    ui.label(RichText::new("◢").size(25.0).strong().color(ORANGE));
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new("EXCALIBUR").size(17.0).strong().color(TEXT));
-                        ui.label(
-                            RichText::new("CONTROL CENTER")
-                                .size(9.0)
-                                .strong()
-                                .color(ORANGE),
-                        );
-                    });
+                    ui.add_space(14.0);
+                    ui.label(RichText::new("◢").size(29.0).strong().color(TEXT));
+                    ui.label(
+                        RichText::new("CONTROL CENTER")
+                            .size(19.0)
+                            .strong()
+                            .color(TEXT),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        egui::Frame::none()
-                            .fill(PANEL_RAISED)
-                            .stroke(Stroke::new(1.0_f32, BORDER))
-                            .rounding(egui::Rounding::same(20.0))
-                            .inner_margin(egui::Margin::symmetric(13.0, 7.0))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new("G770  /  WINDOWS")
-                                        .size(10.0)
-                                        .strong()
-                                        .color(MUTED),
-                                );
-                            });
+                        if ui
+                            .button(RichText::new("×").size(25.0).color(TEXT))
+                            .clicked()
+                        {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        ui.add_space(10.0);
+                        if ui
+                            .button(RichText::new("—").size(20.0).color(MUTED))
+                            .clicked()
+                        {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                        }
+                        ui.add_space(20.0);
                     });
                 });
             });
     }
 
-    fn sidebar(&mut self, ctx: &egui::Context) {
-        egui::SidePanel::left("sidebar")
-            .exact_width(168.0)
+    fn navigation(&mut self, ctx: &egui::Context) {
+        egui::SidePanel::left("navigation")
+            .exact_width(138.0)
             .resizable(false)
             .frame(
                 egui::Frame::none()
-                    .fill(Color32::from_rgb(14, 16, 20))
-                    .stroke(Stroke::new(1.0_f32, BORDER))
-                    .inner_margin(egui::Margin::symmetric(12.0, 18.0)),
+                    .fill(Color32::from_rgb(13, 14, 17))
+                    .stroke(Stroke::new(1.0_f32, BORDER)),
             )
             .show(ctx, |ui| {
-                ui.label(RichText::new("WORKSPACE").size(9.0).strong().color(MUTED));
-                ui.add_space(12.0);
-                for (page, index, title, subtitle) in [
-                    (Page::System, "01", "Sistem modu", "Güç profilleri"),
-                    (Page::Lighting, "02", "LED kontrol", "RGB aydınlatma"),
+                ui.add_space(58.0);
+                for (page, icon, title) in [
+                    (Page::System, "◉", "Sistem Modu"),
+                    (Page::Lighting, "☼", "LED Kontrol"),
                 ] {
-                    let selected = self.page == page;
-                    let fill = if selected {
-                        Color32::from_rgb(46, 30, 24)
-                    } else {
-                        Color32::TRANSPARENT
-                    };
-                    let stroke = if selected {
-                        Stroke::new(1.0_f32, ORANGE_DARK)
-                    } else {
-                        Stroke::new(1.0_f32, Color32::TRANSPARENT)
-                    };
-                    let response = egui::Frame::none()
-                        .fill(fill)
-                        .stroke(stroke)
-                        .rounding(egui::Rounding::same(9.0))
-                        .inner_margin(egui::Margin::symmetric(10.0, 11.0))
+                    let active = self.page == page;
+                    let color = if active { ORANGE } else { MUTED };
+                    let tile = egui::Frame::none()
+                        .fill(if active {
+                            Color32::from_rgb(32, 20, 16)
+                        } else {
+                            Color32::TRANSPARENT
+                        })
+                        .inner_margin(egui::Margin::symmetric(8.0, 17.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(index).size(11.0).strong().color(if selected {
-                                        ORANGE
-                                    } else {
-                                        MUTED
-                                    }),
-                                );
-                                ui.vertical(|ui| {
-                                    ui.label(
-                                        RichText::new(title)
-                                            .size(12.0)
-                                            .strong()
-                                            .color(if selected { TEXT } else { MUTED }),
-                                    );
-                                    ui.label(RichText::new(subtitle).size(10.0).color(MUTED));
-                                });
+                            ui.vertical_centered(|ui| {
+                                ui.label(RichText::new(icon).size(30.0).color(color));
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(title).size(11.0).color(color));
                             });
-                        })
-                        .response
-                        .interact(egui::Sense::click());
-                    if response.clicked() {
+                        });
+                    if ui
+                        .interact(tile.response.rect, ui.id().with(title), Sense::click())
+                        .clicked()
+                    {
                         self.page = page;
                     }
-                    ui.add_space(7.0);
-                }
-
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                    ui.label(RichText::new("BETA 0.1").size(9.0).strong().color(ORANGE));
-                    ui.label(RichText::new("CASPER EXCALIBUR").size(8.0).color(MUTED));
-                });
-            });
-    }
-
-    fn mode_page(&mut self, ui: &mut egui::Ui) {
-        Self::section_title(
-            ui,
-            "SYSTEM / PERFORMANCE",
-            "Sistem modu",
-            "İhtiyacına uygun güç profilini seç.",
-        );
-        ui.add_space(16.0);
-
-        Self::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new("PERFORMANS PROFİLLERİ")
-                            .size(10.0)
-                            .strong()
-                            .color(ORANGE),
-                    );
-                    ui.label(
-                        RichText::new("Çalışma şeklini belirle")
-                            .size(16.0)
-                            .strong()
-                            .color(TEXT),
-                    );
-                });
-            });
-            ui.add_space(14.0);
-            ui.columns(3, |columns| {
-                for (column, (mode, index, title, detail)) in columns.iter_mut().zip([
-                    (
-                        PowerMode::Performance,
-                        "01",
-                        "Yüksek Performans",
-                        "Maksimum güç",
-                    ),
-                    (PowerMode::Gaming, "02", "Oyun", "Dengeli oyun"),
-                    (PowerMode::Office, "03", "Ofis", "Sessiz ve verimli"),
-                ]) {
-                    Self::card(column, |ui| {
-                        ui.label(RichText::new(index).size(10.0).strong().color(ORANGE));
-                        ui.add_space(5.0);
-                        ui.label(RichText::new(title).size(13.0).strong().color(TEXT));
-                        ui.label(RichText::new(detail).size(10.0).color(MUTED));
-                        ui.add_space(10.0);
-                        if ui
-                            .add_sized(
-                                [ui.available_width(), 34.0],
-                                egui::Button::new(
-                                    RichText::new("Profili uygula").size(10.0).strong(),
-                                )
-                                .fill(Color32::from_rgb(55, 34, 26))
-                                .stroke(Stroke::new(1.0_f32, ORANGE_DARK))
-                                .rounding(egui::Rounding::same(7.0)),
-                            )
-                            .clicked()
-                        {
-                            let result = self.hardware.set_power_mode(mode);
-                            self.action(result, &format!("{} modu uygulandı.", title));
-                        }
-                    });
-                }
-            });
-        });
-
-        ui.add_space(14.0);
-        ui.columns(2, |columns| {
-            Self::card(&mut columns[0], |ui| {
-                ui.label(
-                    RichText::new("G770 CONTROL LINK")
-                        .size(10.0)
-                        .strong()
-                        .color(ORANGE),
-                );
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.painter()
-                        .circle_filled(ui.cursor().min + Vec2::new(5.0, 8.0), 4.0, GREEN);
-                    ui.add_space(16.0);
-                    ui.label(RichText::new("ACPI / WMI").size(14.0).strong().color(TEXT));
-                });
-                ui.add_space(4.0);
-                ui.add(
-                    egui::Label::new(RichText::new(&self.status).size(11.0).color(MUTED)).wrap(),
-                );
-            });
-            Self::card(&mut columns[1], |ui| {
-                ui.label(
-                    RichText::new("CONTROL CENTER")
-                        .size(10.0)
-                        .strong()
-                        .color(ORANGE),
-                );
-                ui.add_space(8.0);
-                ui.label(
-                    RichText::new("Casper Excalibur G770")
-                        .size(14.0)
-                        .strong()
-                        .color(TEXT),
-                );
-                ui.add_space(4.0);
-                ui.add(
-                    egui::Label::new(
-                        RichText::new("Güç profili ve klavye aydınlatması")
-                            .size(11.0)
-                            .color(MUTED),
-                    )
-                    .wrap(),
-                );
-            });
-        });
-    }
-
-    fn lighting_page(&mut self, ui: &mut egui::Ui) {
-        Self::section_title(
-            ui,
-            "LIGHTING / KEYBOARD",
-            "LED kontrol",
-            "Üç bölgenin rengini ve efektini ayrı ayrı ayarla.",
-        );
-        ui.add_space(16.0);
-
-        Self::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new("3-ZONE RGB")
-                            .size(10.0)
-                            .strong()
-                            .color(ORANGE),
-                    );
-                    ui.label(
-                        RichText::new("Klavye bölgeleri")
-                            .size(15.0)
-                            .strong()
-                            .color(TEXT),
-                    );
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        RichText::new("SOL  ·  ORTA  ·  SAĞ")
-                            .size(9.0)
-                            .strong()
-                            .color(MUTED),
-                    );
-                });
-            });
-            ui.add_space(14.0);
-            ui.columns(3, |columns| {
-                for (i, (column, name)) in
-                    columns.iter_mut().zip(["Sol", "Orta", "Sağ"]).enumerate()
-                {
-                    let color = self.colors[i];
-                    let egui_color = Color32::from_rgb(color.r, color.g, color.b);
-                    let is_selected = self.selected_zone == i;
-                    let outline = if is_selected { ORANGE } else { BORDER };
-                    let response = column.add_sized(
-                        [column.available_width(), 88.0],
-                        egui::Button::new(
-                            RichText::new(format!("ZONE 0{}\n{}", i + 1, name))
-                                .size(13.0)
-                                .strong()
-                                .color(Color32::from_rgb(12, 15, 18)),
-                        )
-                        .fill(egui_color)
-                        .stroke(Stroke::new(if is_selected { 2.0 } else { 1.0 }, outline))
-                        .rounding(egui::Rounding::same(10.0)),
-                    );
-                    if response.clicked() {
-                        self.selected_zone = i;
+                    if page == Page::System {
+                        ui.add_space(55.0);
+                        ui.separator();
+                        ui.add_space(55.0);
+                    } else {
+                        ui.add_space(8.0);
                     }
                 }
             });
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("SEÇİLİ BÖLGE")
-                        .size(9.0)
-                        .strong()
-                        .color(MUTED),
-                );
-                ui.label(
-                    RichText::new(["Sol", "Orta", "Sağ"][self.selected_zone])
-                        .size(11.0)
-                        .strong()
-                        .color(TEXT),
-                );
-            });
-        });
-
-        ui.add_space(14.0);
-        Self::card(ui, |ui| {
-            ui.label(
-                RichText::new("AYDINLATMA AYARLARI")
-                    .size(10.0)
-                    .strong()
-                    .color(ORANGE),
-            );
-            ui.add_space(12.0);
-            let zone = self.selected_zone;
-            let mut rgb = [
-                self.colors[zone].r,
-                self.colors[zone].g,
-                self.colors[zone].b,
-            ];
-
-            ui.columns(2, |columns| {
-                columns[0].label(RichText::new("RENK").size(9.0).strong().color(MUTED));
-                columns[0].horizontal(|ui| {
-                    if ui.color_edit_button_srgb(&mut rgb).changed() {
-                        self.colors[zone] = Rgb::new(rgb[0], rgb[1], rgb[2]);
-                    }
-                    ui.label(
-                        RichText::new(format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]))
-                            .monospace()
-                            .size(12.0)
-                            .color(TEXT),
-                    );
-                });
-
-                columns[1].label(RichText::new("PARLAKLIK").size(9.0).strong().color(MUTED));
-                columns[1].horizontal(|ui| {
-                    for (value, label) in [(0, "Kapalı"), (1, "%50"), (2, "%100")] {
-                        ui.selectable_value(&mut self.brightness, value, label);
-                    }
-                });
-            });
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("EFEKT").size(9.0).strong().color(MUTED));
-                egui::ComboBox::from_id_salt("effect")
-                    .selected_text(self.effect.label())
-                    .show_ui(ui, |ui| {
-                        for effect in LedEffect::ALL {
-                            ui.selectable_value(&mut self.effect, effect, effect.label());
-                        }
-                    });
-            });
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                if ui
-                    .add_sized(
-                        [ui.available_width() * 0.48, 40.0],
-                        egui::Button::new(RichText::new("Seçili bölgeye uygula").strong())
-                            .fill(Color32::from_rgb(55, 34, 26))
-                            .stroke(Stroke::new(1.0_f32, ORANGE_DARK))
-                            .rounding(egui::Rounding::same(8.0)),
-                    )
-                    .clicked()
-                {
-                    let result = self.hardware.set_zone(
-                        zone,
-                        self.effect,
-                        self.brightness,
-                        self.colors[zone],
-                    );
-                    self.action(result, "Klavye bölgesi güncellendi.");
-                }
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 40.0],
-                        egui::Button::new(RichText::new("Tüm klavyeye uygula").strong())
-                            .rounding(egui::Rounding::same(8.0)),
-                    )
-                    .clicked()
-                {
-                    let result =
-                        self.hardware
-                            .set_all(self.effect, self.brightness, self.colors[zone]);
-                    self.action(result, "Aydınlatma tüm klavyeye uygulandı.");
-                }
-            });
-        });
-
-        ui.add_space(14.0);
-        Self::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("G770 / LED LINK")
-                        .size(9.0)
-                        .strong()
-                        .color(ORANGE),
-                );
-                ui.separator();
-                ui.add(
-                    egui::Label::new(RichText::new(&self.status).size(10.0).color(MUTED)).wrap(),
-                );
-            });
-        });
     }
-}
 
-impl eframe::App for ControlCenter {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        Self::apply_theme(ctx);
-        self.top_bar(ctx);
-        self.sidebar(ctx);
-
-        egui::CentralPanel::default()
+    fn lighting_controls(&mut self, ctx: &egui::Context) {
+        egui::SidePanel::right("lighting_controls")
+            .exact_width(326.0)
+            .resizable(false)
             .frame(
                 egui::Frame::none()
-                    .fill(BG)
-                    .inner_margin(egui::Margin::symmetric(22.0, 20.0)),
+                    .fill(Color32::from_rgb(15, 16, 19))
+                    .stroke(Stroke::new(1.0_f32, BORDER))
+                    .inner_margin(egui::Margin::symmetric(14.0, 12.0)),
             )
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.set_max_width(900.0);
-                        match self.page {
-                            Page::System => self.mode_page(ui),
-                            Page::Lighting => self.lighting_page(ui),
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new("LED kontrolü")
+                                    .size(12.0)
+                                    .strong()
+                                    .color(TEXT),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.selectable_label(self.all_zones, "Hepsini seç").clicked()
+                                    {
+                                        self.all_zones = !self.all_zones;
+                                    }
+                                },
+                            );
+                        });
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            let toggle_text = if self.led_enabled {
+                                "LED açık"
+                            } else {
+                                "LED kapalı"
+                            };
+                            if ui.selectable_label(self.led_enabled, toggle_text).clicked() {
+                                self.led_enabled = !self.led_enabled;
+                                self.apply_lighting();
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button("⟳  Yenile").clicked() {
+                                        self.apply_lighting();
+                                    }
+                                },
+                            );
+                        });
+                        ui.add_space(12.0);
+                        ui.columns(4, |columns| {
+                            for (column, effect, icon, title) in columns.iter_mut().zip([
+                                (LedEffect::Static, "☼", "Statik"),
+                                (LedEffect::Breathing, "≋", "Nefes"),
+                                (LedEffect::Rainbow, "✣", "Renkli\ndöngü"),
+                                (LedEffect::Cycle, "〰", "Dinamik\nışık"),
+                            ]) {
+                                let selected = self.effect == effect;
+                                let frame =
+                                    egui::Frame::none()
+                                        .fill(if selected {
+                                            Color32::from_rgb(47, 31, 25)
+                                        } else {
+                                            Color32::TRANSPARENT
+                                        })
+                                        .rounding(egui::Rounding::same(7.0))
+                                        .inner_margin(egui::Margin::symmetric(3.0, 7.0))
+                                        .show(column, |ui| {
+                                            ui.vertical_centered(|ui| {
+                                                ui.label(
+                                                    RichText::new(icon).size(24.0).color(
+                                                        if selected { ORANGE } else { MUTED },
+                                                    ),
+                                                );
+                                                ui.label(
+                                                    RichText::new(title)
+                                                        .size(9.0)
+                                                        .color(if selected { TEXT } else { MUTED }),
+                                                );
+                                            });
+                                        });
+                                if column
+                                    .interact(
+                                        frame.response.rect,
+                                        column.id().with(title),
+                                        Sense::click(),
+                                    )
+                                    .clicked()
+                                {
+                                    self.effect = effect;
+                                }
+                            }
+                        });
+
+                        ui.add_space(12.0);
+                        let zone = self.selected_zone;
+                        let mut rgb = [
+                            self.colors[zone].r,
+                            self.colors[zone].g,
+                            self.colors[zone].b,
+                        ];
+                        let response = color_wheel(ui, &mut rgb, 212.0);
+                        if response.changed {
+                            self.colors[zone] = Rgb::new(rgb[0], rgb[1], rgb[2]);
                         }
+
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Parlaklık").size(11.0).color(TEXT));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        RichText::new(
+                                            ["0%", "50%", "100%"][self.brightness.min(2) as usize],
+                                        )
+                                        .size(22.0)
+                                        .strong()
+                                        .color(TEXT),
+                                    );
+                                },
+                            );
+                        });
+                        let mut level = self.brightness.min(2) as i32;
+                        if ui
+                            .add(egui::Slider::new(&mut level, 0..=2).show_value(false))
+                            .changed()
+                        {
+                            self.brightness = level as u8;
+                        }
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("0%").size(9.0).color(MUTED));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(RichText::new("100%").size(9.0).color(MUTED));
+                                },
+                            );
+                            ui.add_space(70.0);
+                            ui.label(RichText::new("50%").size(9.0).color(MUTED));
+                        });
+                        ui.add_space(12.0);
+                        if ui
+                            .add_sized(
+                                [ui.available_width(), 39.0],
+                                egui::Button::new(
+                                    RichText::new(if self.all_zones {
+                                        "Tüm klavyeye uygula"
+                                    } else {
+                                        "Seçili bölgeye uygula"
+                                    })
+                                    .strong(),
+                                )
+                                .fill(Color32::from_rgb(77, 39, 24))
+                                .stroke(Stroke::new(1.0_f32, ORANGE))
+                                .rounding(egui::Rounding::same(7.0)),
+                            )
+                            .clicked()
+                        {
+                            self.apply_lighting();
+                        }
+                        ui.add_space(7.0);
+                        ui.label(RichText::new(&self.status).size(9.0).color(MUTED));
                     });
+            });
+    }
+
+    fn keyboard_stage(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            for (i, name) in ["Bölge A", "Bölge B", "Bölge C"].iter().enumerate() {
+                let active = self.selected_zone == i;
+                let response = ui.add_sized(
+                    [86.0, 29.0],
+                    egui::Button::new(RichText::new(*name).size(12.0).color(if active {
+                        TEXT
+                    } else {
+                        MUTED
+                    }))
+                    .fill(if active {
+                        Color32::from_rgb(48, 33, 27)
+                    } else {
+                        BLACK
+                    })
+                    .stroke(Stroke::new(0.8_f32, if active { ORANGE } else { BORDER }))
+                    .rounding(egui::Rounding::same(5.0)),
+                );
+                if response.clicked() {
+                    self.selected_zone = i;
+                    self.all_zones = false;
+                }
+            }
+        });
+        ui.add_space(10.0);
+        draw_keyboard(ui, self.selected_zone, self.colors);
+    }
+
+    fn mode_strip(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::none()
+            .fill(Color32::from_rgb(23, 24, 27))
+            .stroke(Stroke::new(1.0_f32, BORDER))
+            .inner_margin(egui::Margin::symmetric(12.0, 9.0))
+            .show(ui, |ui| {
+                ui.columns(3, |columns| {
+                    for (column, (mode, icon, title, detail)) in columns.iter_mut().zip([
+                        (PowerMode::Office, "▤", "Ofis", "Sessiz çalışma"),
+                        (PowerMode::Gaming, "♧", "Oyun", "Dengeli güç"),
+                        (PowerMode::Performance, "◉", "Verim", "Yüksek performans"),
+                    ]) {
+                        let response = column.add_sized(
+                            [column.available_width(), 66.0],
+                            egui::Button::new(format!("{icon}   {title}\n       {detail}"))
+                                .fill(Color32::from_rgb(29, 30, 34))
+                                .stroke(Stroke::new(1.0_f32, BORDER))
+                                .rounding(egui::Rounding::same(7.0)),
+                        );
+                        if response.clicked() {
+                            let result = self.hardware.set_power_mode(mode);
+                            self.action(result, &format!("{} modu uygulandı.", title));
+                        }
+                    }
+                });
+            });
+    }
+
+    fn system_page(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            RichText::new("SİSTEM MODU")
+                .size(10.0)
+                .strong()
+                .color(ORANGE),
+        );
+        ui.add_space(3.0);
+        ui.label(
+            RichText::new("Güç profilini seç")
+                .size(22.0)
+                .strong()
+                .color(TEXT),
+        );
+        ui.label(
+            RichText::new("Casper Excalibur G770 için performans seçenekleri")
+                .size(12.0)
+                .color(MUTED),
+        );
+        ui.add_space(24.0);
+        let rect = ui.available_rect_before_wrap();
+        let center = Pos2::new(rect.center().x, rect.top() + 165.0);
+        let painter = ui.painter();
+        for radius in [112.0, 88.0, 64.0] {
+            painter.circle_stroke(
+                center,
+                radius,
+                Stroke::new(1.0_f32, Color32::from_rgb(63, 42, 32)),
+            );
+        }
+        painter.circle_filled(center, 46.0, Color32::from_rgb(34, 25, 21));
+        painter.circle_stroke(center, 46.0, Stroke::new(2.0_f32, ORANGE));
+        painter.text(
+            center,
+            egui::Align2::CENTER_CENTER,
+            "G770",
+            egui::FontId::proportional(18.0),
+            TEXT,
+        );
+        painter.text(
+            Pos2::new(center.x, center.y + 25.0),
+            egui::Align2::CENTER_CENTER,
+            "CONTROL",
+            egui::FontId::proportional(8.0),
+            MUTED,
+        );
+        ui.add_space(300.0);
+        ui.add_space(12.0);
+        ui.label(RichText::new(&self.status).size(10.0).color(MUTED));
+    }
+}
+
+struct WheelChange {
+    changed: bool,
+}
+
+fn color_wheel(ui: &mut egui::Ui, rgb: &mut [u8; 3], diameter: f32) -> WheelChange {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(diameter), Sense::click_and_drag());
+    let painter = ui.painter_at(rect);
+    let center = rect.center();
+    let radius = diameter * 0.46;
+    let segments = 180;
+    for i in 0..segments {
+        let a0 = i as f32 / segments as f32 * std::f32::consts::TAU;
+        let a1 = (i + 1) as f32 / segments as f32 * std::f32::consts::TAU;
+        let p0 = center + Vec2::new(a0.cos(), a0.sin()) * radius;
+        let p1 = center + Vec2::new(a1.cos(), a1.sin()) * radius;
+        let color = hsv_to_color(i as f32 / segments as f32, 1.0, 1.0);
+        painter.add(egui::Shape::convex_polygon(
+            vec![center, p0, p1],
+            color,
+            Stroke::NONE,
+        ));
+    }
+    painter.circle_filled(
+        center,
+        radius * 0.57,
+        Color32::from_rgba_unmultiplied(245, 245, 245, 70),
+    );
+    painter.circle_stroke(
+        center,
+        radius + 4.0,
+        Stroke::new(2.0_f32, Color32::from_rgb(67, 68, 72)),
+    );
+
+    let (hue, saturation) = rgb_to_hs(rgb[0], rgb[1], rgb[2]);
+    let marker_angle = hue * std::f32::consts::TAU;
+    let marker = center + Vec2::new(marker_angle.cos(), marker_angle.sin()) * radius * saturation;
+    painter.circle_filled(marker, 6.0, Color32::WHITE);
+    painter.circle_stroke(
+        marker,
+        7.0,
+        Stroke::new(2.0_f32, Color32::from_rgb(35, 36, 39)),
+    );
+
+    let mut changed = false;
+    if (response.clicked() || response.dragged()) {
+        if let Some(pointer) = response.interact_pointer_pos() {
+            let delta = pointer - center;
+            let distance = delta.length();
+            if distance <= radius {
+                let hue = (delta.y.atan2(delta.x) / std::f32::consts::TAU).rem_euclid(1.0);
+                let saturation = (distance / radius).clamp(0.0, 1.0);
+                *rgb = hsv_bytes(hue, saturation, 1.0);
+                changed = true;
+            }
+        }
+    }
+    WheelChange { changed }
+}
+
+fn hsv_to_color(h: f32, s: f32, v: f32) -> Color32 {
+    let rgb = hsv_bytes(h, s, v);
+    Color32::from_rgb(rgb[0], rgb[1], rgb[2])
+}
+
+fn hsv_bytes(h: f32, s: f32, v: f32) -> [u8; 3] {
+    let h = h.rem_euclid(1.0) * 6.0;
+    let c = v * s;
+    let x = c * (1.0 - (h.rem_euclid(2.0) - 1.0).abs());
+    let m = v - c;
+    let (r, g, b) = match h as u8 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    [
+        ((r + m) * 255.0).round() as u8,
+        ((g + m) * 255.0).round() as u8,
+        ((b + m) * 255.0).round() as u8,
+    ]
+}
+
+fn rgb_to_hs(rgb: u8, g: u8, b: u8) -> (f32, f32) {
+    let r = rgb as f32 / 255.0;
+    let g = g as f32 / 255.0;
+    let b = b as f32 / 255.0;
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    if delta == 0.0 {
+        return (0.0, 0.0);
+    }
+    let hue = if max == r {
+        ((g - b) / delta).rem_euclid(6.0)
+    } else if max == g {
+        (b - r) / delta + 2.0
+    } else {
+        (r - g) / delta + 4.0
+    } / 6.0;
+    let saturation = if max == 0.0 { 0.0 } else { delta / max };
+    (hue.rem_euclid(1.0), saturation)
+}
+
+fn draw_keyboard(ui: &mut egui::Ui, selected_zone: usize, colors: [Rgb; 3]) {
+    let available = ui.available_width();
+    let desired = Vec2::new(available, 330.0);
+    let (rect, _) = ui.allocate_exact_size(desired, Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(
+        rect,
+        egui::Rounding::same(8.0),
+        Color32::from_rgb(12, 13, 15),
+    );
+
+    let laptop = egui::Rect::from_min_max(
+        Pos2::new(rect.left() + 18.0, rect.top() + 28.0),
+        Pos2::new(rect.right() - 18.0, rect.bottom() - 13.0),
+    );
+    painter.rect_filled(
+        laptop,
+        egui::Rounding::same(8.0),
+        Color32::from_rgb(54, 56, 60),
+    );
+    painter.rect_stroke(
+        laptop,
+        egui::Rounding::same(8.0),
+        Stroke::new(1.0_f32, Color32::from_rgb(89, 91, 96)),
+    );
+    let deck = laptop.shrink2(Vec2::new(13.0, 14.0));
+    painter.rect_filled(
+        deck,
+        egui::Rounding::same(5.0),
+        Color32::from_rgb(35, 37, 41),
+    );
+
+    let rows: Vec<Vec<(&str, f32)>> = vec![
+        vec![
+            ("esc", 1.0),
+            ("F1", 1.0),
+            ("F2", 1.0),
+            ("F3", 1.0),
+            ("F4", 1.0),
+            ("F5", 1.0),
+            ("F6", 1.0),
+            ("F7", 1.0),
+            ("F8", 1.0),
+            ("F9", 1.0),
+            ("F10", 1.0),
+            ("F11", 1.0),
+            ("F12", 1.0),
+        ],
+        vec![
+            ("~", 1.0),
+            ("1", 1.0),
+            ("2", 1.0),
+            ("3", 1.0),
+            ("4", 1.0),
+            ("5", 1.0),
+            ("6", 1.0),
+            ("7", 1.0),
+            ("8", 1.0),
+            ("9", 1.0),
+            ("0", 1.0),
+            ("-", 1.0),
+            ("=", 1.0),
+            ("⌫", 1.6),
+        ],
+        vec![
+            ("Tab", 1.4),
+            ("Q", 1.0),
+            ("W", 1.0),
+            ("E", 1.0),
+            ("R", 1.0),
+            ("T", 1.0),
+            ("Y", 1.0),
+            ("U", 1.0),
+            ("I", 1.0),
+            ("O", 1.0),
+            ("P", 1.0),
+            ("[", 1.0),
+            ("]", 1.0),
+            ("\\", 1.3),
+        ],
+        vec![
+            ("Caps", 1.7),
+            ("A", 1.0),
+            ("S", 1.0),
+            ("D", 1.0),
+            ("F", 1.0),
+            ("G", 1.0),
+            ("H", 1.0),
+            ("J", 1.0),
+            ("K", 1.0),
+            ("L", 1.0),
+            (";", 1.0),
+            ("'", 1.0),
+            ("Enter", 1.8),
+        ],
+        vec![
+            ("Shift", 2.0),
+            ("Z", 1.0),
+            ("X", 1.0),
+            ("C", 1.0),
+            ("V", 1.0),
+            ("B", 1.0),
+            ("N", 1.0),
+            ("M", 1.0),
+            (",", 1.0),
+            (".", 1.0),
+            ("/", 1.0),
+            ("Shift", 2.0),
+        ],
+        vec![
+            ("Ctrl", 1.2),
+            ("Fn", 1.0),
+            ("Win", 1.0),
+            ("Alt", 1.2),
+            ("SPACE", 5.1),
+            ("Alt", 1.2),
+            ("←", 1.0),
+            ("↓", 1.0),
+            ("→", 1.0),
+        ],
+    ];
+    let keyboard = egui::Rect::from_min_max(
+        Pos2::new(deck.left() + 10.0, deck.top() + 13.0),
+        Pos2::new(deck.right() - 10.0, deck.bottom() - 54.0),
+    );
+    let row_gap = 5.0;
+    let key_gap = 3.0;
+    let row_height =
+        ((keyboard.height() - row_gap * (rows.len() as f32 - 1.0)) / rows.len() as f32).max(15.0);
+    for (row_index, row) in rows.iter().enumerate() {
+        let total_units: f32 = row.iter().map(|(_, units)| units).sum();
+        let unit_width = (keyboard.width() - key_gap * (row.len() as f32 - 1.0)) / total_units;
+        let mut x = keyboard.left();
+        let y = keyboard.top() + row_index as f32 * (row_height + row_gap);
+        for (label, units) in row {
+            let key_rect = egui::Rect::from_min_size(
+                Pos2::new(x, y),
+                Vec2::new(unit_width * units, row_height),
+            );
+            let zone = (((key_rect.center().x - keyboard.left()) / keyboard.width()) * 3.0)
+                .floor()
+                .clamp(0.0, 2.0) as usize;
+            let zone_rgb = colors[zone];
+            let mut fill = Color32::from_rgb(
+                (zone_rgb.r / 5).saturating_add(19),
+                (zone_rgb.g / 5).saturating_add(19),
+                (zone_rgb.b / 5).saturating_add(19),
+            );
+            if selected_zone == zone {
+                fill = Color32::from_rgb(
+                    fill.r().saturating_add(10),
+                    fill.g().saturating_add(10),
+                    fill.b().saturating_add(10),
+                );
+            }
+            let outline = Color32::from_rgb(
+                zone_rgb.r / 2 + 50,
+                zone_rgb.g / 2 + 45,
+                zone_rgb.b / 2 + 45,
+            );
+            painter.rect_filled(key_rect, egui::Rounding::same(2.0), fill);
+            painter.rect_stroke(
+                key_rect,
+                egui::Rounding::same(2.0),
+                Stroke::new(
+                    if selected_zone == zone {
+                        1.1_f32
+                    } else {
+                        0.7_f32
+                    },
+                    outline,
+                ),
+            );
+            if key_rect.width() > 17.0 {
+                painter.text(
+                    key_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    *label,
+                    egui::FontId::proportional(if key_rect.width() > 34.0 { 7.0 } else { 6.0 }),
+                    Color32::from_rgb(222, 220, 213),
+                );
+            }
+            x += unit_width * units + key_gap;
+        }
+    }
+    let trackpad = egui::Rect::from_min_size(
+        Pos2::new(laptop.center().x - 75.0, keyboard.bottom() + 22.0),
+        Vec2::new(150.0, 36.0),
+    );
+    painter.rect_stroke(
+        trackpad,
+        egui::Rounding::same(3.0),
+        Stroke::new(1.0_f32, Color32::from_rgb(71, 73, 78)),
+    );
+}
+
+impl eframe::App for ControlCenter {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        Self::theme(ctx);
+        self.header(ctx);
+        self.navigation(ctx);
+        if self.page == Page::Lighting {
+            self.lighting_controls(ctx);
+        }
+
+        egui::TopBottomPanel::bottom("profile_strip")
+            .exact_height(90.0)
+            .frame(
+                egui::Frame::none()
+                    .fill(BLACK)
+                    .inner_margin(egui::Margin::symmetric(14.0, 7.0)),
+            )
+            .show(ctx, |ui| self.mode_strip(ui));
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::none()
+                    .fill(BLACK)
+                    .inner_margin(egui::Margin::symmetric(16.0, 14.0)),
+            )
+            .show(ctx, |ui| {
+                if self.page == Page::Lighting {
+                    self.keyboard_stage(ui);
+                } else {
+                    self.system_page(ui);
+                }
             });
     }
 }
@@ -544,8 +822,8 @@ impl eframe::App for ControlCenter {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([990.0, 720.0])
-            .with_min_inner_size([820.0, 620.0]),
+            .with_inner_size([1110.0, 700.0])
+            .with_min_inner_size([960.0, 620.0]),
         ..Default::default()
     };
     eframe::run_native(
