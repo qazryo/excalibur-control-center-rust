@@ -259,7 +259,7 @@ impl ControlCenter {
                         });
                         ui.add_space(12.0);
                         ui.columns(4, |columns| {
-                            for (column, effect, icon, title) in columns.iter_mut().zip([
+                            for (column, (effect, icon, title)) in columns.iter_mut().zip([
                                 (LedEffect::Static, "☼", "Statik"),
                                 (LedEffect::Breathing, "≋", "Nefes"),
                                 (LedEffect::Rainbow, "✣", "Renkli\ndöngü"),
@@ -528,7 +528,7 @@ fn color_wheel(ui: &mut egui::Ui, rgb: &mut [u8; 3], diameter: f32) -> WheelChan
     );
 
     let mut changed = false;
-    if (response.clicked() || response.dragged()) {
+    if response.clicked() || response.dragged() {
         if let Some(pointer) = response.interact_pointer_pos() {
             let delta = pointer - center;
             let distance = delta.length();
