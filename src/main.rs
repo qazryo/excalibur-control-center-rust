@@ -89,14 +89,15 @@ impl eframe::App for ControlCenter {
                         .fill(egui::Color32::from_rgb(color.r, color.g, color.b));
                     let response = frame
                         .show(ui, |ui| {
-                            ui.set_min_size(egui::vec2(145.0, 58.0));
-                            ui.centered_and_justified(|ui| {
-                                ui.label(
+                            ui.add_sized(
+                                [140.0, 54.0],
+                                egui::Label::new(
                                     egui::RichText::new(*name)
                                         .color(egui::Color32::BLACK)
                                         .strong(),
                                 )
-                            });
+                                .halign(egui::Align::Center),
+                            );
                         })
                         .response;
                     if response.clicked() {

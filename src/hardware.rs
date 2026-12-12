@@ -90,7 +90,7 @@ impl Hardware {
             let system =
                 WMIConnection::new().map_err(|e| format!("Sistem bilgisi okunamadı: {e}"))?;
             let rows: Vec<ComputerSystem> = system
-                .query()
+                .raw_query("SELECT Manufacturer, Model FROM Win32_ComputerSystem")
                 .map_err(|e| format!("Sistem bilgisi okunamadı: {e}"))?;
             let machine = rows.first().ok_or("Bilgisayar modeli belirlenemedi")?;
             let identity = format!("{} {}", machine.Manufacturer, machine.Model);
