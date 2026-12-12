@@ -5,6 +5,7 @@ const WMI_CLASS: &str = "RW_GMWMI";
 const CMD_WRITE: u16 = 0xFB00;
 const SUB_LED: u16 = 0x0100;
 const SUB_POWER: u16 = 0x0300;
+const SMI_PACKET_LEN: usize = 32;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PowerMode {
@@ -136,20 +137,20 @@ impl Hardware {
             .next()
             .ok_or("G770 WMI örneği bulunamadı")?
             .map_err(|e| e.to_string())?;
-        // The firmware consumes this packed 36-byte command when the WMI instance is put.
-        let mut packet = Vec::with_capacity(36);
+        // Layout: two u16 command fields followed by seven u32 fields (a2..a6, rev7a..rev7b).
+        let mut packet = Vec::with_capacity(SMI_PACKET_LEN);
         packet.extend_from_slice(&CMD_WRITE.to_le_bytes());
         packet.extend_from_slice(&subfunction.to_le_bytes());
-        for value in [a2, a3, 0, 0, 0, 0, 0, 0] {
+        for value in [a2, a3, 0, 0, 0, 0, 0] {
             packet.extend_from_slice(&value.to_le_bytes());
         }
-        debug_assert_eq!(packet.len(), 36);
+        debug_assert_eq!(packet.len(), SMI_PACKET_LEN);
         instance
             .put_property("BufferBytes", packet)
             .map_err(|e| format!("WMI paketi hazırlanamadı: {e}"))?;
-        connection.put_instance(&instance).map_err(|e| {
-            format!("Firmware komutu reddetti: {e}. Uygulamayı yönetici olarak çalıştırın.")
-        })
+        connection
+            .put_instance(&instance)
+            .map_err(|e| format!("Firmware komutu reddetti: {e}"))
     }
 
     pub fn set_power_mode(&self, mode: PowerMode) -> Result<(), String> {
