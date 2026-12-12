@@ -61,20 +61,20 @@ impl ControlCenter {
         visuals.faint_bg_color = PANEL_RAISED;
         visuals.override_text_color = Some(TEXT);
         visuals.selection.bg_fill = ORANGE_DARK;
-        visuals.selection.stroke = Stroke::new(1.0, ORANGE);
+        visuals.selection.stroke = Stroke::new(1.0_f32, ORANGE);
         visuals.widgets.noninteractive.bg_fill = PANEL;
-        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
         visuals.widgets.inactive.bg_fill = PANEL_RAISED;
         visuals.widgets.inactive.weak_bg_fill = PANEL_RAISED;
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
         visuals.widgets.inactive.rounding = egui::Rounding::same(8.0);
-        visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+        visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
         visuals.widgets.hovered.bg_fill = Color32::from_rgb(55, 38, 31);
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, ORANGE);
-        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT);
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ORANGE);
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, TEXT);
         visuals.widgets.active.bg_fill = ORANGE_DARK;
-        visuals.widgets.active.bg_stroke = Stroke::new(1.0, ORANGE);
-        visuals.widgets.active.fg_stroke = Stroke::new(1.0, TEXT);
+        visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, ORANGE);
+        visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, TEXT);
         ctx.set_visuals(visuals);
 
         let mut style = (*ctx.style()).clone();
@@ -96,7 +96,7 @@ impl ControlCenter {
     fn card<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
         egui::Frame::group(ui.style())
             .fill(PANEL)
-            .stroke(Stroke::new(1.0, BORDER))
+            .stroke(Stroke::new(1.0_f32, BORDER))
             .rounding(egui::Rounding::same(12.0))
             .inner_margin(egui::Margin::same(16.0))
             .show(ui, add_contents)
@@ -107,9 +107,9 @@ impl ControlCenter {
         egui::TopBottomPanel::top("topbar")
             .exact_height(64.0)
             .frame(
-                egui::Frame::new()
+                egui::Frame::none()
                     .fill(Color32::from_rgb(17, 19, 24))
-                    .stroke(Stroke::new(1.0, BORDER)),
+                    .stroke(Stroke::new(1.0_f32, BORDER)),
             )
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
@@ -121,7 +121,7 @@ impl ControlCenter {
                             egui::pos2(x, rect.top()),
                             egui::pos2(x - 34.0, rect.bottom()),
                         ],
-                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 121, 44, 40)),
+                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 121, 44, 40)),
                     );
                 }
                 ui.horizontal(|ui| {
@@ -137,9 +137,9 @@ impl ControlCenter {
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        egui::Frame::new()
+                        egui::Frame::none()
                             .fill(PANEL_RAISED)
-                            .stroke(Stroke::new(1.0, BORDER))
+                            .stroke(Stroke::new(1.0_f32, BORDER))
                             .rounding(egui::Rounding::same(20.0))
                             .inner_margin(egui::Margin::symmetric(13.0, 7.0))
                             .show(ui, |ui| {
@@ -160,9 +160,9 @@ impl ControlCenter {
             .exact_width(168.0)
             .resizable(false)
             .frame(
-                egui::Frame::new()
+                egui::Frame::none()
                     .fill(Color32::from_rgb(14, 16, 20))
-                    .stroke(Stroke::new(1.0, BORDER))
+                    .stroke(Stroke::new(1.0_f32, BORDER))
                     .inner_margin(egui::Margin::symmetric(12.0, 18.0)),
             )
             .show(ctx, |ui| {
@@ -179,11 +179,11 @@ impl ControlCenter {
                         Color32::TRANSPARENT
                     };
                     let stroke = if selected {
-                        Stroke::new(1.0, ORANGE_DARK)
+                        Stroke::new(1.0_f32, ORANGE_DARK)
                     } else {
-                        Stroke::new(1.0, Color32::TRANSPARENT)
+                        Stroke::new(1.0_f32, Color32::TRANSPARENT)
                     };
-                    let response = egui::Frame::new()
+                    let response = egui::Frame::none()
                         .fill(fill)
                         .stroke(stroke)
                         .rounding(egui::Rounding::same(9.0))
@@ -275,7 +275,7 @@ impl ControlCenter {
                                     RichText::new("Profili uygula").size(10.0).strong(),
                                 )
                                 .fill(Color32::from_rgb(55, 34, 26))
-                                .stroke(Stroke::new(1.0, ORANGE_DARK))
+                                .stroke(Stroke::new(1.0_f32, ORANGE_DARK))
                                 .rounding(egui::Rounding::same(7.0)),
                             )
                             .clicked()
@@ -468,7 +468,7 @@ impl ControlCenter {
                         [ui.available_width() * 0.48, 40.0],
                         egui::Button::new(RichText::new("Seçili bölgeye uygula").strong())
                             .fill(Color32::from_rgb(55, 34, 26))
-                            .stroke(Stroke::new(1.0, ORANGE_DARK))
+                            .stroke(Stroke::new(1.0_f32, ORANGE_DARK))
                             .rounding(egui::Rounding::same(8.0)),
                     )
                     .clicked()
@@ -523,7 +523,7 @@ impl eframe::App for ControlCenter {
 
         egui::CentralPanel::default()
             .frame(
-                egui::Frame::new()
+                egui::Frame::none()
                     .fill(BG)
                     .inner_margin(egui::Margin::symmetric(22.0, 20.0)),
             )
