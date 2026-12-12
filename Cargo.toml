@@ -1,6 +1,6 @@
 [package]
 name = "excalibur-control-center"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 description = "Unofficial Rust control center for Casper Excalibur G770"
 license = "MIT"

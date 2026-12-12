@@ -1,9 +1,9 @@
-name: Windows beta release
+name: Windows release
 
 on:
   push:
     tags:
-      - "v*-beta*"
+      - "v*"
 
 permissions:
   contents: write
@@ -21,10 +21,10 @@ jobs:
       - name: Build Windows x64 executable
         run: cargo build --release
 
-      - name: Publish prerelease and attach executable
+      - name: Publish release and attach executable
         uses: softprops/action-gh-release@v2
         with:
-          prerelease: true
+          prerelease: ${{ contains(github.ref_name, '-beta') }}
           generate_release_notes: true
           files: target/release/excalibur-control-center.exe
 

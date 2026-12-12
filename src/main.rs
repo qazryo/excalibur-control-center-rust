@@ -20,6 +20,20 @@ enum Page {
     Lighting,
 }
 
+#[derive(Clone, Copy)]
+enum IconKind {
+    Brand,
+    System,
+    Led,
+    Static,
+    Breath,
+    Rainbow,
+    Wave,
+    Office,
+    Gaming,
+    Performance,
+}
+
 struct ControlCenter {
     hardware: Hardware,
     status: String,
@@ -130,7 +144,8 @@ impl ControlCenter {
                 }
                 ui.horizontal(|ui| {
                     ui.add_space(14.0);
-                    ui.label(RichText::new("◢").size(29.0).strong().color(TEXT));
+                    let (logo, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+                    paint_icon(ui.painter(), logo, IconKind::Brand, TEXT);
                     ui.label(
                         RichText::new("CONTROL CENTER")
                             .size(19.0)
@@ -169,8 +184,8 @@ impl ControlCenter {
             .show(ctx, |ui| {
                 ui.add_space(58.0);
                 for (page, icon, title) in [
-                    (Page::System, "◉", "Sistem Modu"),
-                    (Page::Lighting, "☼", "LED Kontrol"),
+                    (Page::System, IconKind::System, "Sistem Modu"),
+                    (Page::Lighting, IconKind::Led, "LED Kontrol"),
                 ] {
                     let active = self.page == page;
                     let color = if active { ORANGE } else { MUTED };
@@ -184,7 +199,9 @@ impl ControlCenter {
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.vertical_centered(|ui| {
-                                ui.label(RichText::new(icon).size(30.0).color(color));
+                                let (icon_rect, _) =
+                                    ui.allocate_exact_size(Vec2::new(42.0, 38.0), Sense::hover());
+                                paint_icon(ui.painter(), icon_rect, icon, color);
                                 ui.add_space(4.0);
                                 ui.label(RichText::new(title).size(11.0).color(color));
                             });
@@ -251,7 +268,7 @@ impl ControlCenter {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if ui.button("⟳  Yenile").clicked() {
+                                    if ui.button("Yenile").clicked() {
                                         self.apply_lighting();
                                     }
                                 },
@@ -260,10 +277,10 @@ impl ControlCenter {
                         ui.add_space(12.0);
                         ui.columns(4, |columns| {
                             for (column, (effect, icon, title)) in columns.iter_mut().zip([
-                                (LedEffect::Static, "☼", "Statik"),
-                                (LedEffect::Breathing, "≋", "Nefes"),
-                                (LedEffect::Rainbow, "✣", "Renkli\ndöngü"),
-                                (LedEffect::Cycle, "〰", "Dinamik\nışık"),
+                                (LedEffect::Static, IconKind::Static, "Statik"),
+                                (LedEffect::Breathing, IconKind::Breath, "Nefes"),
+                                (LedEffect::Rainbow, IconKind::Rainbow, "Renkli\ndöngü"),
+                                (LedEffect::Cycle, IconKind::Wave, "Dinamik\nışık"),
                             ]) {
                                 let selected = self.effect == effect;
                                 let frame =
@@ -277,10 +294,15 @@ impl ControlCenter {
                                         .inner_margin(egui::Margin::symmetric(3.0, 7.0))
                                         .show(column, |ui| {
                                             ui.vertical_centered(|ui| {
-                                                ui.label(
-                                                    RichText::new(icon).size(24.0).color(
-                                                        if selected { ORANGE } else { MUTED },
-                                                    ),
+                                                let (icon_rect, _) = ui.allocate_exact_size(
+                                                    Vec2::new(34.0, 30.0),
+                                                    Sense::hover(),
+                                                );
+                                                paint_icon(
+                                                    ui.painter(),
+                                                    icon_rect,
+                                                    icon,
+                                                    if selected { ORANGE } else { MUTED },
                                                 );
                                                 ui.label(
                                                     RichText::new(title)
@@ -401,7 +423,10 @@ impl ControlCenter {
             }
         });
         ui.add_space(10.0);
-        draw_keyboard(ui, self.selected_zone, self.colors);
+        let remaining = ui.available_height();
+        let keyboard_height = (remaining - 8.0).clamp(360.0, 760.0);
+        ui.add_space(((remaining - keyboard_height).max(0.0)) * 0.5);
+        draw_keyboard(ui, self.selected_zone, self.colors, keyboard_height);
     }
 
     fn mode_strip(&mut self, ui: &mut egui::Ui) {
@@ -412,16 +437,62 @@ impl ControlCenter {
             .show(ui, |ui| {
                 ui.columns(3, |columns| {
                     for (column, (mode, icon, title, detail)) in columns.iter_mut().zip([
-                        (PowerMode::Office, "▤", "Ofis", "Sessiz çalışma"),
-                        (PowerMode::Gaming, "♧", "Oyun", "Dengeli güç"),
-                        (PowerMode::Performance, "◉", "Verim", "Yüksek performans"),
+                        (
+                            PowerMode::Office,
+                            IconKind::Office,
+                            "Ofis",
+                            "Sessiz çalışma",
+                        ),
+                        (PowerMode::Gaming, IconKind::Gaming, "Oyun", "Dengeli güç"),
+                        (
+                            PowerMode::Performance,
+                            IconKind::Performance,
+                            "Verim",
+                            "Yüksek performans",
+                        ),
                     ]) {
-                        let response = column.add_sized(
-                            [column.available_width(), 66.0],
-                            egui::Button::new(format!("{icon}   {title}\n       {detail}"))
-                                .fill(Color32::from_rgb(29, 30, 34))
-                                .stroke(Stroke::new(1.0_f32, BORDER))
-                                .rounding(egui::Rounding::same(7.0)),
+                        let (rect, response) = column.allocate_exact_size(
+                            Vec2::new(column.available_width(), 78.0),
+                            Sense::click(),
+                        );
+                        let selected = response.hovered();
+                        column.painter().rect_filled(
+                            rect,
+                            egui::Rounding::same(7.0),
+                            if selected {
+                                Color32::from_rgb(42, 34, 30)
+                            } else {
+                                Color32::from_rgb(29, 30, 34)
+                            },
+                        );
+                        column.painter().rect_stroke(
+                            rect,
+                            egui::Rounding::same(7.0),
+                            Stroke::new(1.0, if selected { ORANGE } else { BORDER }),
+                        );
+                        let icon_rect = egui::Rect::from_center_size(
+                            Pos2::new(rect.center().x, rect.top() + 24.0),
+                            Vec2::splat(30.0),
+                        );
+                        paint_icon(
+                            column.painter(),
+                            icon_rect,
+                            icon,
+                            if selected { ORANGE } else { MUTED },
+                        );
+                        column.painter().text(
+                            Pos2::new(rect.center().x, rect.top() + 51.0),
+                            egui::Align2::CENTER_CENTER,
+                            title,
+                            egui::FontId::proportional(12.0),
+                            TEXT,
+                        );
+                        column.painter().text(
+                            Pos2::new(rect.center().x, rect.top() + 66.0),
+                            egui::Align2::CENTER_CENTER,
+                            detail,
+                            egui::FontId::proportional(10.0),
+                            MUTED,
                         );
                         if response.clicked() {
                             let result = self.hardware.set_power_mode(mode);
@@ -589,9 +660,133 @@ fn rgb_to_hs(rgb: u8, g: u8, b: u8) -> (f32, f32) {
     (hue.rem_euclid(1.0), saturation)
 }
 
-fn draw_keyboard(ui: &mut egui::Ui, selected_zone: usize, colors: [Rgb; 3]) {
+fn paint_icon(painter: &egui::Painter, rect: egui::Rect, kind: IconKind, color: Color32) {
+    let c = rect.center();
+    let s = rect.width().min(rect.height());
+    let stroke = Stroke::new((s * 0.07).clamp(1.4, 2.4), color);
+    let line = |a: Pos2, b: Pos2| painter.line_segment([a, b], stroke);
+    match kind {
+        IconKind::Brand => {
+            let pts = vec![
+                Pos2::new(c.x, rect.top() + 2.0),
+                Pos2::new(rect.right() - 3.0, rect.bottom() - 2.0),
+                Pos2::new(rect.left() + 3.0, rect.bottom() - 2.0),
+            ];
+            painter.add(egui::Shape::closed_line(pts.clone(), stroke));
+            line(
+                Pos2::new(c.x, rect.top() + 9.0),
+                Pos2::new(c.x + 7.0, rect.bottom() - 8.0),
+            );
+        }
+        IconKind::System => {
+            painter.rect_stroke(
+                egui::Rect::from_center_size(c, Vec2::new(s * 0.68, s * 0.48)),
+                egui::Rounding::same(3.0),
+                stroke,
+            );
+            line(
+                Pos2::new(c.x, c.y + s * 0.24),
+                Pos2::new(c.x, c.y + s * 0.39),
+            );
+            line(
+                Pos2::new(c.x - s * 0.16, c.y + s * 0.4),
+                Pos2::new(c.x + s * 0.16, c.y + s * 0.4),
+            );
+            painter.circle_stroke(Pos2::new(c.x, c.y - s * 0.01), s * 0.12, stroke);
+            line(
+                Pos2::new(c.x, c.y - s * 0.01),
+                Pos2::new(c.x + s * 0.07, c.y - s * 0.09),
+            );
+        }
+        IconKind::Led | IconKind::Static => {
+            painter.circle_stroke(c, s * 0.2, stroke);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                line(
+                    c + Vec2::angled(a) * s * 0.3,
+                    c + Vec2::angled(a) * s * 0.43,
+                );
+            }
+        }
+        IconKind::Breath | IconKind::Wave => {
+            for row in -1..=1 {
+                let y = c.y + row as f32 * s * 0.2;
+                let mut last = None;
+                for i in 0..=20 {
+                    let x = rect.left() + s * 0.12 + i as f32 * s * 0.038;
+                    let p = Pos2::new(x, y + (i as f32 * 0.45).sin() * s * 0.09);
+                    if let Some(prev) = last {
+                        line(prev, p);
+                    }
+                    last = Some(p);
+                }
+            }
+        }
+        IconKind::Rainbow => {
+            for (n, col) in [
+                Color32::from_rgb(255, 90, 70),
+                Color32::from_rgb(255, 190, 60),
+                Color32::from_rgb(80, 210, 130),
+                Color32::from_rgb(80, 170, 255),
+                Color32::from_rgb(190, 100, 255),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let r = s * (0.16 + n as f32 * 0.047);
+                let pts = (0..=18)
+                    .map(|i| {
+                        let a = std::f32::consts::PI + (i as f32 / 18.0) * std::f32::consts::PI;
+                        Pos2::new(c.x + a.cos() * r, c.y + a.sin() * r)
+                    })
+                    .collect::<Vec<_>>();
+                painter.add(egui::Shape::line(pts, Stroke::new(stroke.width, *col)));
+            }
+        }
+        IconKind::Office => {
+            let screen = egui::Rect::from_center_size(
+                Pos2::new(c.x, c.y - s * 0.05),
+                Vec2::new(s * 0.65, s * 0.46),
+            );
+            painter.rect_stroke(screen, egui::Rounding::same(2.0), stroke);
+            line(
+                Pos2::new(c.x, c.y + s * 0.19),
+                Pos2::new(c.x, c.y + s * 0.34),
+            );
+            line(
+                Pos2::new(c.x - s * 0.18, c.y + s * 0.35),
+                Pos2::new(c.x + s * 0.18, c.y + s * 0.35),
+            );
+        }
+        IconKind::Gaming => {
+            let body = egui::Rect::from_center_size(c, Vec2::new(s * 0.76, s * 0.42));
+            painter.rect_stroke(body, egui::Rounding::same(s * 0.16), stroke);
+            line(
+                Pos2::new(c.x - s * 0.22, c.y),
+                Pos2::new(c.x - s * 0.08, c.y),
+            );
+            line(
+                Pos2::new(c.x - s * 0.15, c.y - s * 0.07),
+                Pos2::new(c.x - s * 0.15, c.y + s * 0.07),
+            );
+            painter.circle_filled(Pos2::new(c.x + s * 0.17, c.y - s * 0.04), s * 0.035, color);
+            painter.circle_filled(Pos2::new(c.x + s * 0.27, c.y + s * 0.06), s * 0.035, color);
+        }
+        IconKind::Performance => {
+            painter.circle_stroke(c, s * 0.36, stroke);
+            painter.circle_filled(c, s * 0.045, color);
+            line(c, Pos2::new(c.x + s * 0.23, c.y - s * 0.2));
+            line(
+                Pos2::new(c.x - s * 0.25, c.y + s * 0.2),
+                Pos2::new(c.x + s * 0.25, c.y + s * 0.2),
+            );
+        }
+    }
+}
+
+fn draw_keyboard(ui: &mut egui::Ui, selected_zone: usize, colors: [Rgb; 3], height: f32) {
     let available = ui.available_width();
-    let desired = Vec2::new(available, 330.0);
+    let desired = Vec2::new(available, height);
     let (rect, _) = ui.allocate_exact_size(desired, Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(
@@ -651,7 +846,7 @@ fn draw_keyboard(ui: &mut egui::Ui, selected_zone: usize, colors: [Rgb; 3]) {
             ("0", 1.0),
             ("-", 1.0),
             ("=", 1.0),
-            ("⌫", 1.6),
+            ("Bksp", 1.6),
         ],
         vec![
             ("Tab", 1.4),
@@ -705,9 +900,9 @@ fn draw_keyboard(ui: &mut egui::Ui, selected_zone: usize, colors: [Rgb; 3]) {
             ("Alt", 1.2),
             ("SPACE", 5.1),
             ("Alt", 1.2),
-            ("←", 1.0),
-            ("↓", 1.0),
-            ("→", 1.0),
+            ("L", 1.0),
+            ("Dn", 1.0),
+            ("Rt", 1.0),
         ],
     ];
     let keyboard = egui::Rect::from_min_max(
