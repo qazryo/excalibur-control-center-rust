@@ -20,6 +20,8 @@ cargo build --release
 
 Üretilen uygulama `target/release/excalibur-control-center.exe` konumundadır. Windows manifesti uygulamanın yönetici izni istemesini sağlar; ACPI/WMI firmware erişimi için bu gerekir.
 
+Beta GitHub Release'leri `v*-beta*` etiketleriyle tetiklenen Windows x64 derlemesi ve exe ekiyle yayımlanır.
+
 ## Sınırlar
 
 - Casper G770 firmware/WMI arayüzü hedeflenmiştir. Makine kimliği G770 değilse veya firmware arayüzü bulunamazsa donanım kontrolleri devre dışı kalır.
