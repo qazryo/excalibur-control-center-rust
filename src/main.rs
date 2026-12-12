@@ -188,13 +188,14 @@ impl ControlCenter {
                     (Page::Lighting, IconKind::Led, "LED Kontrol"),
                 ] {
                     let active = self.page == page;
-                    let color = if active { ORANGE } else { MUTED };
+                    let t = ctx.animate_bool_with_time(ui.id().with(("nav", title)), active, 0.22);
+                    let color = mix_color(MUTED, ORANGE, t);
                     let tile = egui::Frame::none()
-                        .fill(if active {
-                            Color32::from_rgb(32, 20, 16)
-                        } else {
-                            Color32::TRANSPARENT
-                        })
+                        .fill(mix_color(
+                            Color32::TRANSPARENT,
+                            Color32::from_rgb(32, 20, 16),
+                            t,
+                        ))
                         .inner_margin(egui::Margin::symmetric(8.0, 17.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -283,34 +284,38 @@ impl ControlCenter {
                                 (LedEffect::Cycle, IconKind::Wave, "Dinamik\nışık"),
                             ]) {
                                 let selected = self.effect == effect;
-                                let frame =
-                                    egui::Frame::none()
-                                        .fill(if selected {
-                                            Color32::from_rgb(47, 31, 25)
-                                        } else {
-                                            Color32::TRANSPARENT
-                                        })
-                                        .rounding(egui::Rounding::same(7.0))
-                                        .inner_margin(egui::Margin::symmetric(3.0, 7.0))
-                                        .show(column, |ui| {
-                                            ui.vertical_centered(|ui| {
-                                                let (icon_rect, _) = ui.allocate_exact_size(
-                                                    Vec2::new(34.0, 30.0),
-                                                    Sense::hover(),
-                                                );
-                                                paint_icon(
-                                                    ui.painter(),
-                                                    icon_rect,
-                                                    icon,
-                                                    if selected { ORANGE } else { MUTED },
-                                                );
-                                                ui.label(
-                                                    RichText::new(title)
-                                                        .size(9.0)
-                                                        .color(if selected { TEXT } else { MUTED }),
-                                                );
-                                            });
+                                let t = column.ctx().animate_bool_with_time(
+                                    column.id().with(("effect", title)),
+                                    selected,
+                                    0.2,
+                                );
+                                let frame = egui::Frame::none()
+                                    .fill(mix_color(
+                                        Color32::TRANSPARENT,
+                                        Color32::from_rgb(47, 31, 25),
+                                        t,
+                                    ))
+                                    .rounding(egui::Rounding::same(7.0))
+                                    .inner_margin(egui::Margin::symmetric(3.0, 7.0))
+                                    .show(column, |ui| {
+                                        ui.vertical_centered(|ui| {
+                                            let (icon_rect, _) = ui.allocate_exact_size(
+                                                Vec2::new(34.0, 30.0),
+                                                Sense::hover(),
+                                            );
+                                            paint_icon(
+                                                ui.painter(),
+                                                icon_rect,
+                                                icon,
+                                                mix_color(MUTED, ORANGE, t),
+                                            );
+                                            ui.label(
+                                                RichText::new(title)
+                                                    .size(9.0)
+                                                    .color(mix_color(MUTED, TEXT, t)),
+                                            );
                                         });
+                                    });
                                 if column
                                     .interact(
                                         frame.response.rect,
@@ -401,6 +406,9 @@ impl ControlCenter {
         ui.horizontal(|ui| {
             for (i, name) in ["Bölge A", "Bölge B", "Bölge C"].iter().enumerate() {
                 let active = self.selected_zone == i;
+                let t = ui
+                    .ctx()
+                    .animate_bool_with_time(ui.id().with(("zone-tab", i)), active, 0.2);
                 let response = ui.add_sized(
                     [86.0, 29.0],
                     egui::Button::new(RichText::new(*name).size(12.0).color(if active {
@@ -408,12 +416,8 @@ impl ControlCenter {
                     } else {
                         MUTED
                     }))
-                    .fill(if active {
-                        Color32::from_rgb(48, 33, 27)
-                    } else {
-                        BLACK
-                    })
-                    .stroke(Stroke::new(0.8_f32, if active { ORANGE } else { BORDER }))
+                    .fill(mix_color(BLACK, Color32::from_rgb(48, 33, 27), t))
+                    .stroke(Stroke::new(0.8_f32, mix_color(BORDER, ORANGE, t)))
                     .rounding(egui::Rounding::same(5.0)),
                 );
                 if response.clicked() {
@@ -455,20 +459,24 @@ impl ControlCenter {
                             Vec2::new(column.available_width(), 78.0),
                             Sense::click(),
                         );
-                        let selected = response.hovered();
+                        let t = column.ctx().animate_bool_with_time(
+                            response.id.with("hover"),
+                            response.hovered(),
+                            0.18,
+                        );
                         column.painter().rect_filled(
                             rect,
                             egui::Rounding::same(7.0),
-                            if selected {
-                                Color32::from_rgb(42, 34, 30)
-                            } else {
-                                Color32::from_rgb(29, 30, 34)
-                            },
+                            mix_color(
+                                Color32::from_rgb(29, 30, 34),
+                                Color32::from_rgb(54, 36, 28),
+                                t,
+                            ),
                         );
                         column.painter().rect_stroke(
                             rect,
                             egui::Rounding::same(7.0),
-                            Stroke::new(1.0, if selected { ORANGE } else { BORDER }),
+                            Stroke::new(1.0, mix_color(BORDER, ORANGE, t)),
                         );
                         let icon_rect = egui::Rect::from_center_size(
                             Pos2::new(rect.center().x, rect.top() + 24.0),
@@ -478,7 +486,7 @@ impl ControlCenter {
                             column.painter(),
                             icon_rect,
                             icon,
-                            if selected { ORANGE } else { MUTED },
+                            mix_color(MUTED, ORANGE, t),
                         );
                         column.painter().text(
                             Pos2::new(rect.center().x, rect.top() + 51.0),
@@ -784,11 +792,25 @@ fn paint_icon(painter: &egui::Painter, rect: egui::Rect, kind: IconKind, color: 
     }
 }
 
+fn mix_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    Color32::from_rgba_unmultiplied(
+        (a.r() as f32 + (b.r() as f32 - a.r() as f32) * t) as u8,
+        (a.g() as f32 + (b.g() as f32 - a.g() as f32) * t) as u8,
+        (a.b() as f32 + (b.b() as f32 - a.b() as f32) * t) as u8,
+        (a.a() as f32 + (b.a() as f32 - a.a() as f32) * t) as u8,
+    )
+}
+
 fn draw_keyboard(ui: &mut egui::Ui, selected_zone: usize, colors: [Rgb; 3], height: f32) {
     let available = ui.available_width();
     let desired = Vec2::new(available, height);
     let (rect, _) = ui.allocate_exact_size(desired, Sense::hover());
     let painter = ui.painter_at(rect);
+    let time = ui.ctx().input(|input| input.time);
+    let pulse = (0.5 + 0.5 * (time * 2.8).sin()) as f32;
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(40));
     painter.rect_filled(
         rect,
         egui::Rounding::same(8.0),
@@ -940,9 +962,21 @@ fn draw_keyboard(ui: &mut egui::Ui, selected_zone: usize, colors: [Rgb; 3], heig
                 );
             }
             let outline = Color32::from_rgb(
-                zone_rgb.r / 2 + 50,
-                zone_rgb.g / 2 + 45,
-                zone_rgb.b / 2 + 45,
+                (zone_rgb.r / 2 + 50).saturating_add(if selected_zone == zone {
+                    (pulse * 22.0) as u8
+                } else {
+                    0
+                }),
+                (zone_rgb.g / 2 + 45).saturating_add(if selected_zone == zone {
+                    (pulse * 12.0) as u8
+                } else {
+                    0
+                }),
+                (zone_rgb.b / 2 + 45).saturating_add(if selected_zone == zone {
+                    (pulse * 4.0) as u8
+                } else {
+                    0
+                }),
             );
             painter.rect_filled(key_rect, egui::Rounding::same(2.0), fill);
             painter.rect_stroke(

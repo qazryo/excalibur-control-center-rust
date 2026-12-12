@@ -20,7 +20,7 @@ cargo build --release
 
 Üretilen uygulama `target/release/excalibur-control-center.exe` konumundadır. Windows manifesti uygulamanın yönetici izni istemesini sağlar; ACPI/WMI firmware erişimi için bu gerekir.
 
-GitHub'da `v*` etiketi yayımlandığında Windows x64 derlemesi otomatik hazırlanır ve exe sürüm dosyası olarak eklenir. `-beta` içeren etiketler ön sürüm olarak işaretlenir; `v1.0.0` kararlı sürümdür.
+GitHub'da `v*` etiketi yayımlandığında Windows x64 derlemesi otomatik hazırlanır ve exe sürüm dosyası olarak eklenir. `-beta` içeren etiketler ön sürüm olarak işaretlenir; `v1.1.0` kararlı sürümdür.
 
 ## Sınırlar
 
