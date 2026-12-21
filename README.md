@@ -1,5 +1,7 @@
 # Excalibur Control Center (Rust)
 
+[![Windows CI](https://github.com/qazryo/excalibur-control-center-rust/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qazryo/excalibur-control-center-rust/actions/workflows/ci.yml)
+
 Casper Excalibur G770 için Windows üzerinde çalışan, bağımsız bir Control Center başlangıç uygulaması. Koyu arayüzde performans modu ve üç bölgeli klavye RGB ayarlarını sunar.
 
 ## Özellikler
@@ -27,7 +29,7 @@ GitHub'da `v*` etiketi yayımlandığında Windows x64 derlemesi otomatik hazır
 - Casper G770 firmware/WMI arayüzü hedeflenmiştir. Makine kimliği G770 değilse veya firmware arayüzü bulunamazsa donanım kontrolleri devre dışı kalır.
 - G770 kılavuzu dört güç modu gösterir. Bu ilk Windows sürümünde G770'te doğrulanmış firmware değerleri olan üç mod sunuluyor; dördüncü modu BIOS/EC sürümü teyit edilmeden yazmıyoruz.
 - Fan eğrisi, fan hızı, makro ve ekran kartı MUX kontrolü bu sürümde yoktur.
-- Uygulama cihaz üzerinde henüz derlenip doğrulanmadı. İlk donanım kullanımından önce projeyi derleyip G770'inizde kontrol edin.
+- Windows CI birim testlerini ve Windows x64 uygulama derlemesini başarıyla doğrular. G770 firmware/WMI davranışı bu CI ortamında sınanamaz; donanım davranışı G770 cihazında ayrıca doğrulanmalıdır.
 
 ## Lisans
 
