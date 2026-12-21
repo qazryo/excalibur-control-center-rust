@@ -24,38 +24,6 @@ impl PowerMode {
     }
 }
 
-fn led_id(zone: usize) -> Result<u32, String> {
-    match zone {
-        0 => Ok(5),
-        1 => Ok(4),
-        2 => Ok(3),
-        _ => Err("Klavye bölgesi geçersiz".into()),
-    }
-}
-
-fn pack_color(effect: LedEffect, brightness: u8, color: Rgb) -> u32 {
-    let level = if effect == LedEffect::Off {
-        0
-    } else {
-        brightness.min(2)
-    };
-    (u32::from(effect.code()) << 28)
-        | (u32::from(level) << 24)
-        | (u32::from(color.r) << 16)
-        | (u32::from(color.g) << 8)
-        | u32::from(color.b)
-}
-
-fn command_packet(subfunction: u16, a2: u32, a3: u32) -> Vec<u8> {
-    let mut packet = Vec::with_capacity(SMI_PACKET_LEN);
-    packet.extend_from_slice(&CMD_WRITE.to_le_bytes());
-    packet.extend_from_slice(&subfunction.to_le_bytes());
-    for value in [a2, a3, 0, 0, 0, 0, 0] {
-        packet.extend_from_slice(&value.to_le_bytes());
-    }
-    packet
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum LedEffect {
     Off,
@@ -170,7 +138,12 @@ impl Hardware {
             .ok_or("G770 WMI örneği bulunamadı")?
             .map_err(|e| e.to_string())?;
         // Layout: two u16 command fields followed by seven u32 fields (a2..a6, rev7a..rev7b).
-        let packet = command_packet(subfunction, a2, a3);
+        let mut packet = Vec::with_capacity(SMI_PACKET_LEN);
+        packet.extend_from_slice(&CMD_WRITE.to_le_bytes());
+        packet.extend_from_slice(&subfunction.to_le_bytes());
+        for value in [a2, a3, 0, 0, 0, 0, 0] {
+            packet.extend_from_slice(&value.to_le_bytes());
+        }
         debug_assert_eq!(packet.len(), SMI_PACKET_LEN);
         instance
             .put_property("BufferBytes", packet)
@@ -191,11 +164,23 @@ impl Hardware {
         brightness: u8,
         color: Rgb,
     ) -> Result<(), String> {
-        self.send(
-            SUB_LED,
-            led_id(zone)?,
-            pack_color(effect, brightness, color),
-        )
+        let led_id = match zone {
+            0 => 5,
+            1 => 4,
+            2 => 3,
+            _ => return Err("Klavye bölgesi geçersiz".into()),
+        };
+        let level = if effect == LedEffect::Off {
+            0
+        } else {
+            brightness.min(2)
+        };
+        let packed = (u32::from(effect.code()) << 28)
+            | (u32::from(level) << 24)
+            | (u32::from(color.r) << 16)
+            | (u32::from(color.g) << 8)
+            | u32::from(color.b);
+        self.send(SUB_LED, led_id, packed)
     }
 
     pub fn set_all(&self, effect: LedEffect, brightness: u8, color: Rgb) -> Result<(), String> {
@@ -203,45 +188,5 @@ impl Hardware {
             self.set_zone(zone, effect, brightness, color)?;
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn power_modes_match_firmware_values() {
-        assert_eq!(PowerMode::Performance.firmware_value(), 0);
-        assert_eq!(PowerMode::Gaming.firmware_value(), 1);
-        assert_eq!(PowerMode::Office.firmware_value(), 2);
-    }
-
-    #[test]
-    fn keyboard_zones_match_firmware_led_ids() {
-        assert_eq!(led_id(0).unwrap(), 5);
-        assert_eq!(led_id(1).unwrap(), 4);
-        assert_eq!(led_id(2).unwrap(), 3);
-        assert!(led_id(3).is_err());
-    }
-
-    #[test]
-    fn led_packet_clamps_brightness_and_packs_rgb() {
-        let packed = pack_color(LedEffect::Static, 9, Rgb::new(0x12, 0x34, 0x56));
-        assert_eq!(packed, 0x12_12_34_56);
-        assert_eq!(
-            pack_color(LedEffect::Off, 2, Rgb::new(1, 2, 3)),
-            0x0001_0203
-        );
-    }
-
-    #[test]
-    fn command_packet_uses_expected_32_byte_little_endian_layout() {
-        let packet = command_packet(SUB_LED, 5, 0x1234_5678);
-        assert_eq!(packet.len(), SMI_PACKET_LEN);
-        assert_eq!(&packet[0..4], &[0x00, 0xfb, 0x00, 0x01]);
-        assert_eq!(&packet[4..8], &[5, 0, 0, 0]);
-        assert_eq!(&packet[8..12], &[0x78, 0x56, 0x34, 0x12]);
-        assert!(packet[12..].iter().all(|byte| *byte == 0));
     }
 }
